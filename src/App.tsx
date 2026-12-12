@@ -25,20 +25,51 @@ type PlayMode = 'mix' | 'single';
 interface RandomVoiceOutcome {
   label: string;
   color: PhosphorColor;
+  audioFile: string;
   cue: 'positive' | 'negative' | 'critical' | 'warning' | 'glancing';
 }
 
 const YES_NO_OPTIONS: RandomVoiceOutcome[] = [
-  { label: 'Ja', color: 'emerald', cue: 'positive' },
-  { label: 'Nein', color: 'crimson', cue: 'negative' },
+  { label: 'Ja', color: 'emerald', audioFile: 'sounds/voice-ja.mp3', cue: 'positive' },
+  { label: 'Nein', color: 'crimson', audioFile: 'sounds/voice-nein.mp3', cue: 'negative' },
 ];
 
 const HIT_CHECK_OPTIONS: RandomVoiceOutcome[] = [
-  { label: 'Zerstört', color: 'crimson', cue: 'critical' },
-  { label: 'Schwer getroffen', color: 'crimson', cue: 'negative' },
-  { label: 'Leicht getroffen', color: 'amber', cue: 'warning' },
-  { label: 'Kaum getroffen', color: 'cyan', cue: 'glancing' },
-  { label: 'Nicht getroffen', color: 'emerald', cue: 'positive' },
+  {
+    label: 'Zerstört',
+    color: 'crimson',
+    audioFile: 'sounds/voice-zerstoert.mp3',
+    cue: 'critical',
+  },
+  {
+    label: 'Schwer getroffen',
+    color: 'crimson',
+    audioFile: 'sounds/voice-schwer-getroffen.mp3',
+    cue: 'negative',
+  },
+  {
+    label: 'Leicht getroffen',
+    color: 'amber',
+    audioFile: 'sounds/voice-leicht-getroffen.mp3',
+    cue: 'warning',
+  },
+  {
+    label: 'Kaum getroffen',
+    color: 'cyan',
+    audioFile: 'sounds/voice-kaum-getroffen.mp3',
+    cue: 'glancing',
+  },
+  {
+    label: 'Nicht getroffen',
+    color: 'emerald',
+    audioFile: 'sounds/voice-nicht-getroffen.mp3',
+    cue: 'positive',
+  },
+];
+
+const ALL_VOICE_FILES = [
+  ...YES_NO_OPTIONS.map((o) => o.audioFile),
+  ...HIT_CHECK_OPTIONS.map((o) => o.audioFile),
 ];
 
 const OUTCOME_TEXT_COLOR: Record<PhosphorColor, string> = {
@@ -119,50 +150,35 @@ export default function App() {
     soundEngine.setMuted(isMuted);
   }, [isMuted]);
 
-  const speakGerman = useCallback(
-    (text: string) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      try {
-        window.speechSynthesis.cancel();
-        if (isMuted || volume === 0) return;
-
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'de-DE';
-        utterance.volume = Math.max(0, Math.min(1, volume));
-        utterance.rate = 0.98;
-        utterance.pitch = 1.0;
-
-        const voices = window.speechSynthesis.getVoices();
-        const germanVoice =
-          voices.find((v) => v.lang.toLowerCase() === 'de-de') ??
-          voices.find((v) => v.lang.toLowerCase().startsWith('de'));
-        if (germanVoice) {
-          utterance.voice = germanVoice;
-        }
-
-        utterance.onstart = () => setIsSpeaking(true);
-        utterance.onend = () => setIsSpeaking(false);
-        utterance.onerror = () => setIsSpeaking(false);
-
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        setIsSpeaking(false);
-      }
-    },
-    [isMuted, volume],
-  );
-
-  // Warm browser speech voices list on mount
+  // Unlock AudioContext on first mobile/tablet touch and preload tiny German voice clips
   useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const warmVoices = () => {
-      window.speechSynthesis.getVoices();
+    const handleFirstGesture = () => {
+      soundEngine.unlock();
+      soundEngine.preload(ALL_VOICE_FILES);
     };
-    warmVoices();
-    window.speechSynthesis.addEventListener?.('voiceschanged', warmVoices);
+    window.addEventListener('pointerdown', handleFirstGesture, { once: true, passive: true });
+    window.addEventListener('touchstart', handleFirstGesture, { once: true, passive: true });
     return () => {
-      window.speechSynthesis.removeEventListener?.('voiceschanged', warmVoices);
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('touchstart', handleFirstGesture);
     };
+  }, []);
+
+  const playVoiceOutcome = useCallback((outcome: RandomVoiceOutcome) => {
+    soundEngine.unlock();
+    soundEngine.stopSound('__voice__');
+    soundEngine.playComputerCue(outcome.cue);
+
+    void soundEngine
+      .playPad('__voice__', outcome.audioFile, {
+        singleMode: false,
+        loop: false,
+        onStarted: () => setIsSpeaking(true),
+        onEnd: () => setIsSpeaking(false),
+      })
+      .catch(() => {
+        setIsSpeaking(false);
+      });
   }, []);
 
   const clearBattleTimers = useCallback(() => {
@@ -176,13 +192,6 @@ export default function App() {
   const stopAllSounds = useCallback(() => {
     clearBattleTimers();
     soundEngine.stopAll();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore speech cancel errors
-      }
-    }
     setIsSpeaking(false);
     setActiveCounts({});
     setLoopingIds({});
@@ -332,9 +341,8 @@ export default function App() {
       subtitle: 'Zufalls-Antwort (Ja / Nein)',
       color: pick.color,
     });
-    soundEngine.playComputerCue(pick.cue);
-    speakGerman(pick.label);
-  }, [speakGerman]);
+    playVoiceOutcome(pick);
+  }, [playVoiceOutcome]);
 
   const triggerHitCheck = useCallback(() => {
     setPressedId('__hit_check__');
@@ -350,9 +358,8 @@ export default function App() {
       subtitle: 'Treffer-Check',
       color: pick.color,
     });
-    soundEngine.playComputerCue(pick.cue);
-    speakGerman(pick.label);
-  }, [speakGerman]);
+    playVoiceOutcome(pick);
+  }, [playVoiceOutcome]);
 
   // Global keyboard shortcuts (1-8, Q-U, A-H, Z-N, J/K for randomizers, Space/Escape to stop)
   useEffect(() => {

@@ -122,6 +122,43 @@ class StarWarsSoundEngine {
     }
   }
 
+  private unlocked = false;
+
+  public unlock() {
+    const ctx = this.ensureContext();
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+    if (!this.unlocked) {
+      this.unlocked = true;
+      try {
+        const silentBuf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silentBuf;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch {
+        // Ignore silent unlock errors
+      }
+    }
+  }
+
+  public preload(audioFiles: string[]) {
+    for (const file of audioFiles) {
+      if (!this.decodedBuffers.has(file) && !this.inflightLoads.has(file)) {
+        void this.loadAudioBuffer(file).catch(() => {
+          // Ignore background preload errors
+        });
+      }
+    }
+  }
+
+  private resolveAssetUrl(audioFile: string): string {
+    const base = import.meta.env.BASE_URL || './';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    return `${normalizedBase}${audioFile.replace(/^\/+/, '')}`;
+  }
+
   public isBufferCached(audioFile: string): boolean {
     return this.decodedBuffers.has(audioFile);
   }
@@ -134,9 +171,7 @@ class StarWarsSoundEngine {
     if (existingPromise) return existingPromise;
 
     const ctx = this.ensureContext();
-    const base = import.meta.env.BASE_URL || './';
-    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-    const assetUrl = `${normalizedBase}${audioFile.replace(/^\/+/, '')}`;
+    const assetUrl = this.resolveAssetUrl(audioFile);
 
     const promise = (async () => {
       const response = await fetch(assetUrl);
@@ -158,9 +193,69 @@ class StarWarsSoundEngine {
   }
 
   /**
+   * HTML5 Audio element fallback for mobile/Android browsers where Web Audio
+   * decoding or resume fails on a given clip.
+   */
+  private playViaHtmlAudio(
+    padId: string,
+    audioFile: string,
+    options?: {
+      loop?: boolean;
+      onStarted?: (durationMs: number) => void;
+      onEnd?: () => void;
+    },
+  ): Promise<{ voiceId: string; durationMs: number }> {
+    return new Promise((resolve, reject) => {
+      const assetUrl = this.resolveAssetUrl(audioFile);
+      const audio = new Audio(assetUrl);
+      audio.loop = Boolean(options?.loop);
+      audio.volume = this.muted ? 0 : this.volume;
+
+      const voiceId = `v_${++this.voiceCounter}`;
+      let stopped = false;
+
+      const cleanup = () => {
+        if (stopped) return;
+        stopped = true;
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch {
+          // Ignore pause errors
+        }
+      };
+
+      audio.onended = () => {
+        if (!stopped && !options?.loop) {
+          stopped = true;
+          this.activeVoices.delete(voiceId);
+          options?.onEnd?.();
+        }
+      };
+
+      this.activeVoices.set(voiceId, { id: voiceId, padId, stop: cleanup });
+
+      audio
+        .play()
+        .then(() => {
+          const durationMs =
+            Number.isFinite(audio.duration) && audio.duration > 0
+              ? Math.round(audio.duration * 1000)
+              : 1500;
+          options?.onStarted?.(durationMs);
+          resolve({ voiceId, durationMs });
+        })
+        .catch((err) => {
+          this.activeVoices.delete(voiceId);
+          reject(err);
+        });
+    });
+  }
+
+  /**
    * Plays a bundled local MP3 clip routed through Web Audio API (for CRT Oscilloscope,
-   * master volume, compressor, and instant Stop All). Falls back to built-in synth if
-   * the audio file cannot be decoded.
+   * master volume, compressor, and instant Stop All). Automatically falls back to
+   * HTML5 Audio (for quirky Android WebViews) or built-in synth if needed.
    */
   public async playPad(
     padId: string,
@@ -173,6 +268,8 @@ class StarWarsSoundEngine {
       onEnd?: () => void;
     },
   ): Promise<{ voiceId: string; durationMs: number }> {
+    // Synchronously unlock/resume AudioContext inside user gesture before any await
+    this.unlock();
     const ctx = this.ensureContext();
     if (options?.singleMode) {
       this.stopAll();
@@ -245,17 +342,22 @@ class StarWarsSoundEngine {
 
       return { voiceId, durationMs };
     } catch (err) {
-      console.warn(`Falling back to synth for ${padId}:`, err);
-      if (options?.fallbackSynthId) {
-        const res = this.playSynth(padId, options.fallbackSynthId, {
-          singleMode: options.singleMode,
-          onEnd: options.onEnd,
-        });
-        options.onStarted?.(res.durationMs);
-        return res;
+      console.warn(`Web Audio failed for ${padId}, trying HTML Audio fallback:`, err);
+      try {
+        return await this.playViaHtmlAudio(padId, audioFile, options);
+      } catch (htmlErr) {
+        console.warn(`HTML Audio fallback failed for ${padId}:`, htmlErr);
+        if (options?.fallbackSynthId) {
+          const res = this.playSynth(padId, options.fallbackSynthId, {
+            singleMode: options.singleMode,
+            onEnd: options.onEnd,
+          });
+          options.onStarted?.(res.durationMs);
+          return res;
+        }
+        options?.onEnd?.();
+        throw htmlErr;
       }
-      options?.onEnd?.();
-      throw err;
     }
   }
 
