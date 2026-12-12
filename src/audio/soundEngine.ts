@@ -1818,6 +1818,55 @@ class StarWarsSoundEngine {
     return dur;
   }
 
+  /**
+   * Short retro starship computer confirmation chime so randomizer rolls
+   * trigger immediate tactile audio + CRT oscilloscope feedback.
+   */
+  public playComputerCue(
+    tone: 'positive' | 'negative' | 'critical' | 'warning' | 'glancing',
+  ) {
+    const ctx = this.ensureContext();
+    const t = ctx.currentTime + 0.005;
+    const notes: Record<typeof tone, Array<{ f: number; at: number; len: number; type: OscillatorType }>> = {
+      positive: [
+        { f: 660, at: 0, len: 0.08, type: 'triangle' },
+        { f: 990, at: 0.085, len: 0.13, type: 'triangle' },
+      ],
+      negative: [
+        { f: 420, at: 0, len: 0.09, type: 'sawtooth' },
+        { f: 260, at: 0.095, len: 0.15, type: 'sawtooth' },
+      ],
+      critical: [
+        { f: 240, at: 0, len: 0.1, type: 'sawtooth' },
+        { f: 140, at: 0.1, len: 0.22, type: 'sawtooth' },
+      ],
+      warning: [
+        { f: 520, at: 0, len: 0.08, type: 'triangle' },
+        { f: 440, at: 0.09, len: 0.12, type: 'triangle' },
+      ],
+      glancing: [
+        { f: 740, at: 0, len: 0.07, type: 'sine' },
+        { f: 620, at: 0.075, len: 0.09, type: 'sine' },
+      ],
+    };
+
+    for (const n of notes[tone]) {
+      const osc = ctx.createOscillator();
+      osc.type = n.type;
+      osc.frequency.setValueAtTime(n.f, t + n.at);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t + n.at);
+      g.gain.linearRampToValueAtTime(0.32, t + n.at + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + n.at + n.len);
+
+      osc.connect(g);
+      g.connect(this.masterGain!);
+      osc.start(t + n.at);
+      osc.stop(t + n.at + n.len + 0.02);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Buffer & DSP Helpers
   // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import { Loader2, Repeat, Volume2 } from 'lucide-react';
 import { PHOSPHOR_HEX, type PhosphorColor, type SoundPadItem } from '../data/sounds';
-import { PadIcon } from './PadIcon';
+import { PadArtwork } from './PadArtwork';
 
 interface SoundPadProps {
   sound: SoundPadItem;
@@ -14,8 +14,6 @@ interface SoundPadProps {
 const ACCENT_STYLES: Record<
   PhosphorColor,
   {
-    iconIdle: string;
-    iconActive: string;
     borderActive: string;
     bgActive: string;
     barColor: string;
@@ -23,34 +21,26 @@ const ACCENT_STYLES: Record<
   }
 > = {
   cyan: {
-    iconIdle: 'text-sky-400/90 group-hover:text-sky-300',
-    iconActive: 'text-sky-300',
-    borderActive: 'border-sky-400/80',
-    bgActive: 'bg-sky-950/45',
+    borderActive: 'border-sky-400/85',
+    bgActive: 'bg-sky-950/40',
     barColor: 'bg-sky-400',
     labelActive: 'text-sky-300',
   },
   emerald: {
-    iconIdle: 'text-emerald-400/90 group-hover:text-emerald-300',
-    iconActive: 'text-emerald-300',
-    borderActive: 'border-emerald-400/80',
-    bgActive: 'bg-emerald-950/45',
+    borderActive: 'border-emerald-400/85',
+    bgActive: 'bg-emerald-950/40',
     barColor: 'bg-emerald-400',
     labelActive: 'text-emerald-300',
   },
   crimson: {
-    iconIdle: 'text-red-400/90 group-hover:text-red-300',
-    iconActive: 'text-red-300',
-    borderActive: 'border-red-400/80',
-    bgActive: 'bg-red-950/45',
+    borderActive: 'border-red-400/85',
+    bgActive: 'bg-red-950/40',
     barColor: 'bg-red-400',
     labelActive: 'text-red-300',
   },
   amber: {
-    iconIdle: 'text-amber-400/90 group-hover:text-amber-300',
-    iconActive: 'text-amber-300',
-    borderActive: 'border-amber-400/80',
-    bgActive: 'bg-amber-950/45',
+    borderActive: 'border-amber-400/85',
+    bgActive: 'bg-amber-950/40',
     barColor: 'bg-amber-400',
     labelActive: 'text-amber-300',
   },
@@ -77,61 +67,59 @@ export function SoundPad({
       style={
         isActive
           ? {
-              boxShadow: `0 0 22px -4px ${glowHex}66, inset 0 0 18px -6px ${glowHex}44, 0 2px 0 #07090D`,
+              boxShadow: `0 0 24px -4px ${glowHex}77, inset 0 0 18px -6px ${glowHex}44, 0 2px 0 #07090D`,
             }
           : undefined
       }
-      className={`console-pad group relative flex min-h-[144px] w-full flex-col justify-between overflow-hidden rounded-xl border p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0D12] cursor-pointer select-none ${
+      className={`console-pad group relative flex w-full flex-col overflow-hidden rounded-xl border text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0D12] cursor-pointer select-none ${
         isActive
           ? `${styles.borderActive} ${styles.bgActive}`
           : 'border-[#253042] bg-[#141A24] hover:bg-[#18202D]'
       }`}
     >
-      {/* Top Row: Crisp Retro Schematic Icon + Status / Hotkey */}
-      <div className="flex w-full items-start justify-between gap-2">
-        <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border transition-colors ${
-            isActive
-              ? `${styles.borderActive} bg-[#0A0E15]/80 ${styles.iconActive}`
-              : `border-[#263144] bg-[#0D1119] ${styles.iconIdle}`
-          }`}
-        >
-          <PadIcon id={sound.icon} className="h-7 w-7" />
-        </div>
+      {/* Top Picture Viewport */}
+      <div className="relative w-full">
+        <PadArtwork sound={sound} isActive={isActive} />
 
-        <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-[#8F9BB0]">
-          {isLoading ? (
-            <span className="inline-flex items-center gap-1 font-sans text-xs font-medium text-amber-300">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              Loading
-            </span>
-          ) : isActive ? (
-            <span className={`inline-flex items-center gap-1 font-sans text-xs font-semibold ${styles.labelActive}`}>
-              {isLooping ? (
-                <>
-                  <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
-                  Looping
-                </>
-              ) : (
-                <>
-                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Playing
-                </>
-              )}
-            </span>
-          ) : null}
+        {/* Overlay Hotkey + Active State (measured dark backdrop for WCAG AA contrast) */}
+        <div className="pointer-events-none absolute inset-x-2.5 top-2 flex items-center justify-between gap-2">
+          <div className="min-h-[20px]">
+            {isLoading ? (
+              <span className="inline-flex items-center gap-1 rounded bg-black/75 px-2 py-0.5 font-sans text-[11px] font-semibold text-amber-300">
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                Loading
+              </span>
+            ) : isActive ? (
+              <span
+                className={`inline-flex items-center gap-1 rounded bg-black/80 px-2 py-0.5 font-sans text-[11px] font-semibold ${styles.labelActive}`}
+              >
+                {isLooping ? (
+                  <>
+                    <Repeat className="h-3 w-3" aria-hidden="true" />
+                    Looping
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="h-3 w-3" aria-hidden="true" />
+                    Playing
+                  </>
+                )}
+              </span>
+            ) : null}
+          </div>
+
           <span
-            className="text-xs font-mono text-[#7C889E]"
+            className="rounded bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#E5E2D7]"
             title={`Keyboard shortcut: ${sound.hotkey}`}
           >
-            [{sound.hotkey}]
+            {sound.hotkey}
           </span>
         </div>
       </div>
 
-      {/* Bottom Row: Big Kid-Friendly Title & Short Subtitle */}
-      <div className="mt-4 space-y-1">
-        <h3 className="font-[var(--font-display)] text-lg font-bold leading-tight tracking-wide text-[#F3F0E7] sm:text-[19px] line-clamp-2">
+      {/* Bottom Title & Subtitle Deck */}
+      <div className="flex flex-1 flex-col justify-center gap-0.5 px-3.5 py-3">
+        <h3 className="font-[var(--font-display)] text-base font-bold leading-tight tracking-wide text-[#F3F0E7] sm:text-[17px] truncate">
           {sound.title}
         </h3>
         <p className="text-xs leading-snug text-[#9AA6BA] truncate">
@@ -144,7 +132,7 @@ export function SoundPad({
         aria-hidden="true"
         className={`pointer-events-none absolute inset-x-0 bottom-0 h-1 transition-opacity duration-150 ${
           styles.barColor
-        } ${isActive ? 'opacity-100' : 'opacity-20 group-hover:opacity-45'}`}
+        } ${isActive ? 'opacity-100' : 'opacity-25 group-hover:opacity-55'}`}
       />
     </button>
   );

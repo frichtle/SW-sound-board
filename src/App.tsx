@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Crosshair,
+  HelpCircle,
   Play,
   Repeat,
   Square,
@@ -19,6 +21,39 @@ import {
 
 type FilterTab = 'all' | SoundCategory;
 type PlayMode = 'mix' | 'single';
+
+interface RandomVoiceOutcome {
+  label: string;
+  color: PhosphorColor;
+  cue: 'positive' | 'negative' | 'critical' | 'warning' | 'glancing';
+}
+
+const YES_NO_OPTIONS: RandomVoiceOutcome[] = [
+  { label: 'Ja', color: 'emerald', cue: 'positive' },
+  { label: 'Nein', color: 'crimson', cue: 'negative' },
+];
+
+const HIT_CHECK_OPTIONS: RandomVoiceOutcome[] = [
+  { label: 'Zerstört', color: 'crimson', cue: 'critical' },
+  { label: 'Schwer getroffen', color: 'crimson', cue: 'negative' },
+  { label: 'Leicht getroffen', color: 'amber', cue: 'warning' },
+  { label: 'Kaum getroffen', color: 'cyan', cue: 'glancing' },
+  { label: 'Nicht getroffen', color: 'emerald', cue: 'positive' },
+];
+
+const OUTCOME_TEXT_COLOR: Record<PhosphorColor, string> = {
+  cyan: 'text-sky-300',
+  emerald: 'text-emerald-300',
+  crimson: 'text-red-400',
+  amber: 'text-amber-300',
+};
+
+const OUTCOME_BORDER_COLOR: Record<PhosphorColor, string> = {
+  cyan: 'border-sky-400/75 bg-sky-950/35',
+  emerald: 'border-emerald-400/75 bg-emerald-950/35',
+  crimson: 'border-red-400/75 bg-red-950/35',
+  amber: 'border-amber-400/75 bg-amber-950/35',
+};
 
 const FILTER_TABS: FilterTab[] = ['all', 'weapons', 'starships', 'droids', 'characters'];
 
@@ -59,6 +94,15 @@ export default function App() {
   const [lastPlayed, setLastPlayed] = useState<SoundPadItem | null>(null);
   const [isBattleRunning, setIsBattleRunning] = useState(false);
 
+  const [yesNoResult, setYesNoResult] = useState<RandomVoiceOutcome | null>(null);
+  const [hitResult, setHitResult] = useState<RandomVoiceOutcome | null>(null);
+  const [activeVoiceBanner, setActiveVoiceBanner] = useState<{
+    title: string;
+    subtitle: string;
+    color: PhosphorColor;
+  } | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
   const battleTimersRef = useRef<number[]>([]);
   const pressTimerRef = useRef<number | null>(null);
 
@@ -75,6 +119,52 @@ export default function App() {
     soundEngine.setMuted(isMuted);
   }, [isMuted]);
 
+  const speakGerman = useCallback(
+    (text: string) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        if (isMuted || volume === 0) return;
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'de-DE';
+        utterance.volume = Math.max(0, Math.min(1, volume));
+        utterance.rate = 0.98;
+        utterance.pitch = 1.0;
+
+        const voices = window.speechSynthesis.getVoices();
+        const germanVoice =
+          voices.find((v) => v.lang.toLowerCase() === 'de-de') ??
+          voices.find((v) => v.lang.toLowerCase().startsWith('de'));
+        if (germanVoice) {
+          utterance.voice = germanVoice;
+        }
+
+        utterance.onstart = () => setIsSpeaking(true);
+        utterance.onend = () => setIsSpeaking(false);
+        utterance.onerror = () => setIsSpeaking(false);
+
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        setIsSpeaking(false);
+      }
+    },
+    [isMuted, volume],
+  );
+
+  // Warm browser speech voices list on mount
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const warmVoices = () => {
+      window.speechSynthesis.getVoices();
+    };
+    warmVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', warmVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', warmVoices);
+    };
+  }, []);
+
   const clearBattleTimers = useCallback(() => {
     for (const id of battleTimersRef.current) {
       window.clearTimeout(id);
@@ -86,6 +176,14 @@ export default function App() {
   const stopAllSounds = useCallback(() => {
     clearBattleTimers();
     soundEngine.stopAll();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speech cancel errors
+      }
+    }
+    setIsSpeaking(false);
     setActiveCounts({});
     setLoopingIds({});
     setLoadingIds({});
@@ -115,6 +213,7 @@ export default function App() {
         setLoopingIds({});
       }
 
+      setActiveVoiceBanner(null);
       setLastPlayed(sound);
       if (!soundEngine.isBufferCached(sound.audioFile)) {
         setLoadingIds((prev) => ({ ...prev, [sound.id]: true }));
@@ -219,7 +318,43 @@ export default function App() {
     battleTimersRef.current.push(doneTimer);
   }, [isBattleRunning, playPadOnce, stopAllSounds]);
 
-  // Global keyboard shortcuts (1-8, Q-U, A-H, Z-N, Space/Escape to stop)
+  const triggerYesNo = useCallback(() => {
+    setPressedId('__yes_no__');
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+    }
+    pressTimerRef.current = window.setTimeout(() => setPressedId(null), 130);
+
+    const pick = YES_NO_OPTIONS[Math.floor(Math.random() * YES_NO_OPTIONS.length)];
+    setYesNoResult(pick);
+    setActiveVoiceBanner({
+      title: pick.label,
+      subtitle: 'Zufalls-Antwort (Ja / Nein)',
+      color: pick.color,
+    });
+    soundEngine.playComputerCue(pick.cue);
+    speakGerman(pick.label);
+  }, [speakGerman]);
+
+  const triggerHitCheck = useCallback(() => {
+    setPressedId('__hit_check__');
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+    }
+    pressTimerRef.current = window.setTimeout(() => setPressedId(null), 130);
+
+    const pick = HIT_CHECK_OPTIONS[Math.floor(Math.random() * HIT_CHECK_OPTIONS.length)];
+    setHitResult(pick);
+    setActiveVoiceBanner({
+      title: pick.label,
+      subtitle: 'Treffer-Check',
+      color: pick.color,
+    });
+    soundEngine.playComputerCue(pick.cue);
+    speakGerman(pick.label);
+  }, [speakGerman]);
+
+  // Global keyboard shortcuts (1-8, Q-U, A-H, Z-N, J/K for randomizers, Space/Escape to stop)
   useEffect(() => {
     const hotkeyMap = new Map<string, SoundPadItem>();
     for (const pad of SOUND_PADS) {
@@ -244,7 +379,19 @@ export default function App() {
         return;
       }
 
-      const match = hotkeyMap.get(e.key.toUpperCase());
+      const upper = e.key.toUpperCase();
+      if (upper === 'J') {
+        e.preventDefault();
+        triggerYesNo();
+        return;
+      }
+      if (upper === 'K') {
+        e.preventDefault();
+        triggerHitCheck();
+        return;
+      }
+
+      const match = hotkeyMap.get(upper);
       if (match) {
         e.preventDefault();
         triggerSound(match);
@@ -253,7 +400,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stopAllSounds, triggerSound]);
+  }, [stopAllSounds, triggerHitCheck, triggerSound, triggerYesNo]);
 
   useEffect(() => {
     return () => {
@@ -267,8 +414,8 @@ export default function App() {
   }, [activeCategory]);
 
   const activeSoundCount = Object.keys(activeCounts).length;
-  const isAnyPlaying = activeSoundCount > 0;
-  const scopeColor: PhosphorColor = lastPlayed?.color ?? 'amber';
+  const isAnyPlaying = activeSoundCount > 0 || isSpeaking;
+  const scopeColor: PhosphorColor = activeVoiceBanner?.color ?? lastPlayed?.color ?? 'amber';
 
   return (
     <div className="min-h-screen bg-[#0A0D12] text-[#ECE9DF] flex flex-col">
@@ -370,17 +517,27 @@ export default function App() {
             <div className="lg:col-span-7 flex flex-col gap-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h1 className="font-[var(--font-display)] text-2xl font-bold tracking-wide text-[#F3F0E7] sm:text-3xl text-balance">
-                  {lastPlayed ? lastPlayed.title : 'Starship Audio Deck'}
+                  {activeVoiceBanner
+                    ? activeVoiceBanner.title
+                    : lastPlayed
+                      ? lastPlayed.title
+                      : 'Starship Audio Deck'}
                 </h1>
                 <div className="flex items-center gap-2 text-xs text-[#94A3B8]">
                   <span>
                     {isAnyPlaying
-                      ? `${activeSoundCount} ${activeSoundCount === 1 ? 'sound' : 'sounds'} active`
+                      ? isSpeaking && activeSoundCount === 0
+                        ? 'Speaking'
+                        : `${activeSoundCount} ${activeSoundCount === 1 ? 'sound' : 'sounds'} active`
                       : 'Ready to play'}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    {lastPlayed ? lastPlayed.subtitle : 'Tap any pad or press keyboard keys'}
+                    {activeVoiceBanner
+                      ? activeVoiceBanner.subtitle
+                      : lastPlayed
+                        ? lastPlayed.subtitle
+                        : 'Tap any pad or press keyboard keys'}
                   </span>
                 </div>
               </div>
@@ -501,6 +658,90 @@ export default function App() {
           </div>
         </section>
 
+        {/* Zufalls-Knöpfe: Ja / Nein & Treffer-Check */}
+        <section
+          aria-label="Zufalls-Ansagen"
+          className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4"
+        >
+          {/* Button 1: Ja / Nein */}
+          <button
+            type="button"
+            onClick={triggerYesNo}
+            data-pressed={pressedId === '__yes_no__' ? 'true' : 'false'}
+            className={`console-pad group relative flex min-h-[108px] w-full items-center justify-between gap-4 overflow-hidden rounded-xl border px-5 py-4 text-left cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0D12] ${
+              yesNoResult
+                ? OUTCOME_BORDER_COLOR[yesNoResult.color]
+                : 'border-[#253042] bg-[#141A24] hover:bg-[#18202D]'
+            }`}
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-[#263144] bg-[#0D1119] text-emerald-400">
+                <HelpCircle className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-[var(--font-display)] text-lg font-bold tracking-wide text-[#F3F0E7]">
+                    Ja / Nein
+                  </span>
+                  <span className="font-mono text-xs text-[#7C889E]">[J]</span>
+                </div>
+                <p className="text-xs text-[#9AA6BA] truncate">
+                  Sagt per Zufall Ja oder Nein
+                </p>
+              </div>
+            </div>
+
+            <div className="shrink-0 text-right">
+              <span
+                className={`font-[var(--font-display)] text-2xl font-bold tracking-wide ${
+                  yesNoResult ? OUTCOME_TEXT_COLOR[yesNoResult.color] : 'text-[#64748B]'
+                }`}
+              >
+                {yesNoResult ? yesNoResult.label : '—'}
+              </span>
+            </div>
+          </button>
+
+          {/* Button 2: Treffer-Check */}
+          <button
+            type="button"
+            onClick={triggerHitCheck}
+            data-pressed={pressedId === '__hit_check__' ? 'true' : 'false'}
+            className={`console-pad group relative flex min-h-[108px] w-full items-center justify-between gap-4 overflow-hidden rounded-xl border px-5 py-4 text-left cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0D12] ${
+              hitResult
+                ? OUTCOME_BORDER_COLOR[hitResult.color]
+                : 'border-[#253042] bg-[#141A24] hover:bg-[#18202D]'
+            }`}
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-[#263144] bg-[#0D1119] text-amber-400">
+                <Crosshair className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-[var(--font-display)] text-lg font-bold tracking-wide text-[#F3F0E7]">
+                    Treffer-Check
+                  </span>
+                  <span className="font-mono text-xs text-[#7C889E]">[K]</span>
+                </div>
+                <p className="text-xs text-[#9AA6BA] truncate">
+                  Zerstört · Schwer · Leicht · Kaum · Nicht
+                </p>
+              </div>
+            </div>
+
+            <div className="shrink-0 text-right">
+              <span
+                className={`font-[var(--font-display)] text-xl sm:text-2xl font-bold tracking-wide ${
+                  hitResult ? OUTCOME_TEXT_COLOR[hitResult.color] : 'text-[#64748B]'
+                }`}
+              >
+                {hitResult ? hitResult.label : '—'}
+              </span>
+            </div>
+          </button>
+        </section>
+
         {/* Tactile Backlit Soundboard Grid */}
         <section aria-label="Sound effect pads" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -534,7 +775,7 @@ export default function App() {
       <footer className="mt-8 border-t border-[#1C2432] py-5">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 text-xs text-[#7C889E] sm:px-6">
           <span>Galactic Soundboard — Retro Sci-Fi Audio Deck</span>
-          <span className="font-mono">Keys 1–8 · Q–U · A–H · Z–N · Space to Stop</span>
+          <span className="font-mono">Keys 1–8 · Q–U · A–K · Z–N · Space to Stop</span>
         </div>
       </footer>
     </div>
