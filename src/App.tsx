@@ -19,57 +19,30 @@ import {
   type SoundPadItem,
 } from './data/sounds';
 
+import { VOICE_CLIPS, type VoiceClipKey } from './data/voiceClips';
+
 type FilterTab = 'all' | SoundCategory;
 type PlayMode = 'mix' | 'single';
 
 interface RandomVoiceOutcome {
   label: string;
   color: PhosphorColor;
-  audioFile: string;
-  cue: 'positive' | 'negative' | 'critical' | 'warning' | 'glancing';
+  voiceKey: VoiceClipKey;
+  cue: 'positive' | 'negative' | 'critical' | 'warning' | 'glancing' | 'deflect';
 }
 
 const YES_NO_OPTIONS: RandomVoiceOutcome[] = [
-  { label: 'Ja', color: 'emerald', audioFile: 'sounds/voice-ja.mp3', cue: 'positive' },
-  { label: 'Nein', color: 'crimson', audioFile: 'sounds/voice-nein.mp3', cue: 'negative' },
+  { label: 'Ja', color: 'emerald', voiceKey: 'ja', cue: 'positive' },
+  { label: 'Nein', color: 'crimson', voiceKey: 'nein', cue: 'negative' },
 ];
 
 const HIT_CHECK_OPTIONS: RandomVoiceOutcome[] = [
-  {
-    label: 'Zerstört',
-    color: 'crimson',
-    audioFile: 'sounds/voice-zerstoert.mp3',
-    cue: 'critical',
-  },
-  {
-    label: 'Schwer getroffen',
-    color: 'crimson',
-    audioFile: 'sounds/voice-schwer-getroffen.mp3',
-    cue: 'negative',
-  },
-  {
-    label: 'Leicht getroffen',
-    color: 'amber',
-    audioFile: 'sounds/voice-leicht-getroffen.mp3',
-    cue: 'warning',
-  },
-  {
-    label: 'Kaum getroffen',
-    color: 'cyan',
-    audioFile: 'sounds/voice-kaum-getroffen.mp3',
-    cue: 'glancing',
-  },
-  {
-    label: 'Nicht getroffen',
-    color: 'emerald',
-    audioFile: 'sounds/voice-nicht-getroffen.mp3',
-    cue: 'positive',
-  },
-];
-
-const ALL_VOICE_FILES = [
-  ...YES_NO_OPTIONS.map((o) => o.audioFile),
-  ...HIT_CHECK_OPTIONS.map((o) => o.audioFile),
+  { label: 'Zerstört', color: 'crimson', voiceKey: 'zerstoert', cue: 'critical' },
+  { label: 'Schwer getroffen', color: 'crimson', voiceKey: 'schwerGetroffen', cue: 'negative' },
+  { label: 'Leicht getroffen', color: 'amber', voiceKey: 'leichtGetroffen', cue: 'warning' },
+  { label: 'Kaum getroffen', color: 'cyan', voiceKey: 'kaumGetroffen', cue: 'glancing' },
+  { label: 'Nicht getroffen', color: 'emerald', voiceKey: 'nichtGetroffen', cue: 'positive' },
+  { label: 'Schade, reflektiert', color: 'cyan', voiceKey: 'schadeReflektiert', cue: 'deflect' },
 ];
 
 const OUTCOME_TEXT_COLOR: Record<PhosphorColor, string> = {
@@ -150,11 +123,10 @@ export default function App() {
     soundEngine.setMuted(isMuted);
   }, [isMuted]);
 
-  // Unlock AudioContext on first mobile/tablet touch and preload tiny German voice clips
+  // Unlock AudioContext on first mobile/tablet touch
   useEffect(() => {
     const handleFirstGesture = () => {
       soundEngine.unlock();
-      soundEngine.preload(ALL_VOICE_FILES);
     };
     window.addEventListener('pointerdown', handleFirstGesture, { once: true, passive: true });
     window.addEventListener('touchstart', handleFirstGesture, { once: true, passive: true });
@@ -169,16 +141,21 @@ export default function App() {
     soundEngine.stopSound('__voice__');
     soundEngine.playComputerCue(outcome.cue);
 
-    void soundEngine
-      .playPad('__voice__', outcome.audioFile, {
-        singleMode: false,
-        loop: false,
-        onStarted: () => setIsSpeaking(true),
-        onEnd: () => setIsSpeaking(false),
-      })
-      .catch(() => {
-        setIsSpeaking(false);
-      });
+    try {
+      soundEngine.playVoiceClip(
+        '__voice__',
+        `voice:${outcome.voiceKey}`,
+        VOICE_CLIPS[outcome.voiceKey],
+        {
+          delaySec: 0.14,
+          gain: 1.35,
+          onStarted: () => setIsSpeaking(true),
+          onEnd: () => setIsSpeaking(false),
+        },
+      );
+    } catch {
+      setIsSpeaking(false);
+    }
   }, []);
 
   const clearBattleTimers = useCallback(() => {
@@ -732,7 +709,7 @@ export default function App() {
                   <span className="font-mono text-xs text-[#7C889E]">[K]</span>
                 </div>
                 <p className="text-xs text-[#9AA6BA] truncate">
-                  Zerstört · Schwer · Leicht · Kaum · Nicht
+                  Zerstört · Schwer · Leicht · Kaum · Nicht · Reflektiert
                 </p>
               </div>
             </div>

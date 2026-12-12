@@ -154,6 +154,9 @@ class StarWarsSoundEngine {
   }
 
   private resolveAssetUrl(audioFile: string): string {
+    if (/^(data:|blob:|https?:\/\/|\.?\/)/i.test(audioFile)) {
+      return audioFile;
+    }
     const base = import.meta.env.BASE_URL || './';
     const normalizedBase = base.endsWith('/') ? base : `${base}/`;
     return `${normalizedBase}${audioFile.replace(/^\/+/, '')}`;
@@ -161,6 +164,176 @@ class StarWarsSoundEngine {
 
   public isBufferCached(audioFile: string): boolean {
     return this.decodedBuffers.has(audioFile);
+  }
+
+  /**
+   * Pure TypeScript RIFF/WAVE 16-bit PCM decoder.
+   * Converts raw WAV bytes directly into an AudioBuffer with zero browser codec
+   * dependencies (never touches Android MediaCodec or async decodeAudioData).
+   */
+  private decodePcmWav(ctx: AudioContext, bytes: Uint8Array): AudioBuffer {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (bytes.byteLength < 44) {
+      throw new Error('Invalid WAV buffer: too short');
+    }
+
+    const readTag = (offset: number) =>
+      String.fromCharCode(
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+      );
+
+    if (readTag(0) !== 'RIFF' || readTag(8) !== 'WAVE') {
+      throw new Error('Invalid WAV header');
+    }
+
+    let numChannels = 1;
+    let sampleRate = 22050;
+    let bitsPerSample = 16;
+    let dataOffset = -1;
+    let dataSize = 0;
+
+    let pos = 12;
+    while (pos + 8 <= bytes.byteLength) {
+      const chunkId = readTag(pos);
+      const chunkSize = view.getUint32(pos + 4, true);
+      const bodyStart = pos + 8;
+
+      if (chunkId === 'fmt ' && bodyStart + 16 <= bytes.byteLength) {
+        numChannels = view.getUint16(bodyStart + 2, true);
+        sampleRate = view.getUint32(bodyStart + 4, true);
+        bitsPerSample = view.getUint16(bodyStart + 14, true);
+      } else if (chunkId === 'data') {
+        dataOffset = bodyStart;
+        dataSize = Math.min(chunkSize, bytes.byteLength - bodyStart);
+        break;
+      }
+
+      pos = bodyStart + chunkSize + (chunkSize & 1);
+    }
+
+    if (dataOffset < 0 || dataSize <= 0 || bitsPerSample !== 16) {
+      throw new Error('Unsupported WAV format');
+    }
+
+    const bytesPerFrame = numChannels * 2;
+    const frameCount = Math.floor(dataSize / bytesPerFrame);
+    const audioBuffer = ctx.createBuffer(numChannels, frameCount, sampleRate);
+
+    for (let ch = 0; ch < numChannels; ch++) {
+      const channelData = audioBuffer.getChannelData(ch);
+      let offset = dataOffset + ch * 2;
+      for (let i = 0; i < frameCount; i++) {
+        channelData[i] = view.getInt16(offset, true) / 32768;
+        offset += bytesPerFrame;
+      }
+    }
+
+    return audioBuffer;
+  }
+
+  private decodeWavBase64(ctx: AudioContext, cacheKey: string, base64OrDataUrl: string): AudioBuffer {
+    const cached = this.decodedBuffers.get(cacheKey);
+    if (cached) return cached;
+
+    const commaIndex = base64OrDataUrl.indexOf(',');
+    const base64 = commaIndex >= 0 ? base64OrDataUrl.slice(commaIndex + 1) : base64OrDataUrl;
+    const binary = window.atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+
+    const audioBuffer = this.decodePcmWav(ctx, bytes);
+    this.decodedBuffers.set(cacheKey, audioBuffer);
+    return audioBuffer;
+  }
+
+  /**
+   * Synchronously decodes and plays an embedded PCM WAV voice clip inside the
+   * user tap gesture — zero fetch, zero async delay, zero Android codec issues.
+   */
+  public playVoiceClip(
+    padId: string,
+    cacheKey: string,
+    wavBase64: string,
+    options?: {
+      delaySec?: number;
+      gain?: number;
+      onStarted?: (durationMs: number) => void;
+      onEnd?: () => void;
+    },
+  ): { voiceId: string; durationMs: number } {
+    this.unlock();
+    const ctx = this.ensureContext();
+    const buffer = this.decodeWavBase64(ctx, cacheKey, wavBase64);
+
+    const voiceId = `v_${++this.voiceCounter}`;
+    const voiceBus = ctx.createGain();
+    voiceBus.gain.value = options?.gain ?? 1.25;
+    voiceBus.connect(this.masterGain!);
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(voiceBus);
+
+    const delaySec = Math.max(0, options?.delaySec ?? 0);
+    const startAt = ctx.currentTime + delaySec;
+    const durationMs = Math.max(250, Math.round((buffer.duration + delaySec) * 1000));
+
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      this.activeVoices.delete(voiceId);
+      try {
+        source.disconnect();
+        voiceBus.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      options?.onEnd?.();
+    };
+
+    const stop = () => {
+      if (finished) return;
+      finished = true;
+      const now = ctx.currentTime;
+      try {
+        voiceBus.gain.cancelScheduledValues(now);
+        voiceBus.gain.setValueAtTime(voiceBus.gain.value, now);
+        voiceBus.gain.linearRampToValueAtTime(0.0001, now + 0.025);
+      } catch {
+        // Ignore ramp errors
+      }
+      window.setTimeout(() => {
+        try {
+          source.stop();
+        } catch {
+          // Already stopped
+        }
+        try {
+          source.disconnect();
+          voiceBus.disconnect();
+        } catch {
+          // Already disconnected
+        }
+      }, 35);
+    };
+
+    const timerId = window.setTimeout(finish, durationMs + 180);
+    source.onended = () => {
+      window.clearTimeout(timerId);
+      finish();
+    };
+
+    this.activeVoices.set(voiceId, { id: voiceId, padId, stop, timerId });
+    source.start(startAt);
+    options?.onStarted?.(durationMs);
+
+    return { voiceId, durationMs };
   }
 
   private async loadAudioBuffer(audioFile: string): Promise<AudioBuffer> {
@@ -1925,30 +2098,34 @@ class StarWarsSoundEngine {
    * trigger immediate tactile audio + CRT oscilloscope feedback.
    */
   public playComputerCue(
-    tone: 'positive' | 'negative' | 'critical' | 'warning' | 'glancing',
+    tone: 'positive' | 'negative' | 'critical' | 'warning' | 'glancing' | 'deflect',
   ) {
     const ctx = this.ensureContext();
     const t = ctx.currentTime + 0.005;
     const notes: Record<typeof tone, Array<{ f: number; at: number; len: number; type: OscillatorType }>> = {
       positive: [
-        { f: 660, at: 0, len: 0.08, type: 'triangle' },
-        { f: 990, at: 0.085, len: 0.13, type: 'triangle' },
+        { f: 660, at: 0, len: 0.055, type: 'triangle' },
+        { f: 990, at: 0.06, len: 0.075, type: 'triangle' },
       ],
       negative: [
-        { f: 420, at: 0, len: 0.09, type: 'sawtooth' },
-        { f: 260, at: 0.095, len: 0.15, type: 'sawtooth' },
+        { f: 420, at: 0, len: 0.06, type: 'sawtooth' },
+        { f: 260, at: 0.065, len: 0.08, type: 'sawtooth' },
       ],
       critical: [
-        { f: 240, at: 0, len: 0.1, type: 'sawtooth' },
-        { f: 140, at: 0.1, len: 0.22, type: 'sawtooth' },
+        { f: 240, at: 0, len: 0.065, type: 'sawtooth' },
+        { f: 140, at: 0.07, len: 0.09, type: 'sawtooth' },
       ],
       warning: [
-        { f: 520, at: 0, len: 0.08, type: 'triangle' },
-        { f: 440, at: 0.09, len: 0.12, type: 'triangle' },
+        { f: 520, at: 0, len: 0.055, type: 'triangle' },
+        { f: 440, at: 0.06, len: 0.075, type: 'triangle' },
       ],
       glancing: [
-        { f: 740, at: 0, len: 0.07, type: 'sine' },
-        { f: 620, at: 0.075, len: 0.09, type: 'sine' },
+        { f: 740, at: 0, len: 0.05, type: 'sine' },
+        { f: 620, at: 0.055, len: 0.07, type: 'sine' },
+      ],
+      deflect: [
+        { f: 560, at: 0, len: 0.05, type: 'triangle' },
+        { f: 1180, at: 0.055, len: 0.075, type: 'sine' },
       ],
     };
 
@@ -1959,7 +2136,7 @@ class StarWarsSoundEngine {
 
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.001, t + n.at);
-      g.gain.linearRampToValueAtTime(0.32, t + n.at + 0.012);
+      g.gain.linearRampToValueAtTime(0.24, t + n.at + 0.01);
       g.gain.exponentialRampToValueAtTime(0.001, t + n.at + n.len);
 
       osc.connect(g);
