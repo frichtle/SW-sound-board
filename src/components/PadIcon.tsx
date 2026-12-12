@@ -275,19 +275,5 @@ export function PadIcon({ id, className = 'w-9 h-9' }: PadIconProps) {
           <path d="M16 25V22M24 25V22" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
       );
-
-    case 'custom-sound':
-      return (
-        <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
-          <rect x="6" y="9" width="28" height="22" rx="3" stroke="currentColor" strokeWidth="2.1" />
-          <path
-            d="M10 20H14L17 13L21 27L24 17L26.5 20H30"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      );
   }
 }

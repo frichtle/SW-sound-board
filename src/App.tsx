@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Download,
   Play,
   Repeat,
   Square,
@@ -8,7 +7,6 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
-import { MyInstantsModal } from './components/MyInstantsModal';
 import { Oscilloscope } from './components/Oscilloscope';
 import { SoundPad } from './components/SoundPad';
 import {
@@ -27,7 +25,7 @@ const FILTER_TABS: FilterTab[] = ['all', 'weapons', 'starships', 'droids', 'char
 const BATTLE_SEQUENCE: Array<{ delayMs: number; padId: string }> = [
   { delayMs: 0, padId: 'tie-fighter' },
   { delayMs: 420, padId: 'blaster-pew' },
-  { delayMs: 680, padId: 'blaster-pew' },
+  { delayMs: 680, padId: 'blaster-2' },
   { delayMs: 1100, padId: 'xwing-flyby' },
   { delayMs: 1750, padId: 'r2d2-scream' },
   { delayMs: 2550, padId: 'saber-ignite' },
@@ -35,29 +33,6 @@ const BATTLE_SEQUENCE: Array<{ delayMs: number; padId: string }> = [
 ];
 
 const VOLUME_STORAGE_KEY = 'galactic_soundboard_volume';
-const CUSTOM_PADS_STORAGE_KEY = 'galactic_soundboard_custom_pads';
-
-function loadSavedCustomPads(): SoundPadItem[] {
-  try {
-    const raw = window.localStorage.getItem(CUSTOM_PADS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is SoundPadItem =>
-        typeof item === 'object' &&
-        item !== null &&
-        typeof (item as SoundPadItem).id === 'string' &&
-        typeof (item as SoundPadItem).title === 'string' &&
-        typeof (item as SoundPadItem).mediaPath === 'string' &&
-        /^\/media\/sounds\/[A-Za-z0-9._-]+\.(mp3|wav|ogg)$/i.test(
-          (item as SoundPadItem).mediaPath,
-        ),
-    );
-  } catch {
-    return [];
-  }
-}
 
 export default function App() {
   const [activeCategory, setActiveCategory] = useState<FilterTab>('all');
@@ -76,8 +51,6 @@ export default function App() {
     return 0.85;
   });
   const [isMuted, setIsMuted] = useState(false);
-  const [customPads, setCustomPads] = useState<SoundPadItem[]>(loadSavedCustomPads);
-  const [isImporterOpen, setIsImporterOpen] = useState(false);
 
   const [activeCounts, setActiveCounts] = useState<Record<string, number>>({});
   const [loadingIds, setLoadingIds] = useState<Record<string, boolean>>({});
@@ -89,12 +62,6 @@ export default function App() {
   const battleTimersRef = useRef<number[]>([]);
   const pressTimerRef = useRef<number | null>(null);
 
-  const allPads = useMemo(() => [...SOUND_PADS, ...customPads], [customPads]);
-  const existingPaths = useMemo(
-    () => new Set(allPads.map((p) => p.mediaPath)),
-    [allPads],
-  );
-
   useEffect(() => {
     soundEngine.setVolume(volume);
     try {
@@ -103,14 +70,6 @@ export default function App() {
       // Ignore storage errors
     }
   }, [volume]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(CUSTOM_PADS_STORAGE_KEY, JSON.stringify(customPads));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [customPads]);
 
   useEffect(() => {
     soundEngine.setMuted(isMuted);
@@ -157,7 +116,7 @@ export default function App() {
       }
 
       setLastPlayed(sound);
-      if (!soundEngine.isBufferCached(sound.mediaPath)) {
+      if (!soundEngine.isBufferCached(sound.audioFile)) {
         setLoadingIds((prev) => ({ ...prev, [sound.id]: true }));
       }
 
@@ -169,7 +128,7 @@ export default function App() {
       }
 
       void soundEngine
-        .playPad(sound.id, sound.mediaPath, {
+        .playPad(sound.id, sound.audioFile, {
           singleMode: useSingle,
           loop: shouldLoop,
           fallbackSynthId: sound.fallbackSynthId,
@@ -231,18 +190,6 @@ export default function App() {
     [loopEnabled, loopingIds, playPadOnce, stopSinglePad],
   );
 
-  const handleImportPad = useCallback((newPad: SoundPadItem) => {
-    setCustomPads((prev) => [...prev, newPad]);
-  }, []);
-
-  const handleRemovePad = useCallback(
-    (padId: string) => {
-      stopSinglePad(padId);
-      setCustomPads((prev) => prev.filter((p) => p.id !== padId));
-    },
-    [stopSinglePad],
-  );
-
   const runBattleMix = useCallback(() => {
     if (isBattleRunning) {
       stopAllSounds();
@@ -252,7 +199,7 @@ export default function App() {
     stopAllSounds();
     setIsBattleRunning(true);
 
-    const padMap = new Map(allPads.map((p) => [p.id, p]));
+    const padMap = new Map(SOUND_PADS.map((p) => [p.id, p]));
     let maxEnd = 0;
 
     for (const step of BATTLE_SEQUENCE) {
@@ -270,17 +217,13 @@ export default function App() {
       battleTimersRef.current = [];
     }, maxEnd + 150);
     battleTimersRef.current.push(doneTimer);
-  }, [allPads, isBattleRunning, playPadOnce, stopAllSounds]);
+  }, [isBattleRunning, playPadOnce, stopAllSounds]);
 
-  // Global keyboard shortcuts (1-8, Q-R, A-F, Space/Escape to stop)
+  // Global keyboard shortcuts (1-8, Q-U, A-H, Z-N, Space/Escape to stop)
   useEffect(() => {
-    if (isImporterOpen) return;
-
     const hotkeyMap = new Map<string, SoundPadItem>();
-    for (const pad of allPads) {
-      if (pad.hotkey) {
-        hotkeyMap.set(pad.hotkey.toUpperCase(), pad);
-      }
+    for (const pad of SOUND_PADS) {
+      hotkeyMap.set(pad.hotkey.toUpperCase(), pad);
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -310,7 +253,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [allPads, isImporterOpen, stopAllSounds, triggerSound]);
+  }, [stopAllSounds, triggerSound]);
 
   useEffect(() => {
     return () => {
@@ -319,9 +262,9 @@ export default function App() {
   }, [stopAllSounds]);
 
   const filteredPads = useMemo(() => {
-    if (activeCategory === 'all') return allPads;
-    return allPads.filter((pad) => pad.category === activeCategory);
-  }, [activeCategory, allPads]);
+    if (activeCategory === 'all') return SOUND_PADS;
+    return SOUND_PADS.filter((pad) => pad.category === activeCategory);
+  }, [activeCategory]);
 
   const activeSoundCount = Object.keys(activeCounts).length;
   const isAnyPlaying = activeSoundCount > 0;
@@ -437,7 +380,7 @@ export default function App() {
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    {lastPlayed ? lastPlayed.subtitle : 'Classic clips powered by MyInstants'}
+                    {lastPlayed ? lastPlayed.subtitle : 'Tap any pad or press keyboard keys'}
                   </span>
                 </div>
               </div>
@@ -445,7 +388,7 @@ export default function App() {
               <Oscilloscope accentColor={scopeColor} isPlaying={isAnyPlaying} />
             </div>
 
-            {/* Right: Master Volume, Mix/Single Toggle, Loop Toggle, Space Battle, Import */}
+            {/* Right: Master Volume, Mix/Single Toggle, Loop Toggle, Space Battle */}
             <div className="lg:col-span-5 flex flex-col gap-4 border-t border-[#222C3D] pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
               {/* Volume Row */}
               <div className="flex flex-col gap-2">
@@ -487,7 +430,7 @@ export default function App() {
               </div>
 
               {/* Controls Row */}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {/* Mix vs Single Mode */}
                 <div
                   role="group"
@@ -530,7 +473,7 @@ export default function App() {
                     setLoopEnabled((prev) => !prev);
                   }}
                   aria-pressed={loopEnabled}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     loopEnabled
                       ? 'border-amber-400/80 bg-amber-500/20 text-amber-300'
                       : 'border-[#253042] bg-[#161D29] text-[#CBD5E1] hover:border-[#3A4860]'
@@ -544,7 +487,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={runBattleMix}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     isBattleRunning
                       ? 'border-sky-400/80 bg-sky-500/20 text-sky-300'
                       : 'border-amber-500/70 bg-amber-500 text-[#0A0D12] hover:bg-amber-400'
@@ -552,16 +495,6 @@ export default function App() {
                 >
                   <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   {isBattleRunning ? 'Stop Battle' : 'Space Battle'}
-                </button>
-
-                {/* Import more clips from MyInstants */}
-                <button
-                  type="button"
-                  onClick={() => setIsImporterOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A364B] bg-[#161E2C] px-3 py-2 text-xs font-semibold text-[#E5E2D7] hover:border-sky-400/70 hover:text-sky-300 whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  Import Sounds
                 </button>
               </div>
             </div>
@@ -591,7 +524,6 @@ export default function App() {
                 isLooping={Boolean(loopingIds[sound.id])}
                 isPressed={pressedId === sound.id}
                 onTrigger={triggerSound}
-                onRemove={sound.isCustom ? handleRemovePad : undefined}
               />
             ))}
           </div>
@@ -605,13 +537,6 @@ export default function App() {
           <span className="font-mono">Keys 1–8 · Q–U · A–H · Z–N · Space to Stop</span>
         </div>
       </footer>
-
-      <MyInstantsModal
-        isOpen={isImporterOpen}
-        onClose={() => setIsImporterOpen(false)}
-        existingPaths={existingPaths}
-        onImport={handleImportPad}
-      />
     </div>
   );
 }

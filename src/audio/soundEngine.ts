@@ -122,47 +122,49 @@ class StarWarsSoundEngine {
     }
   }
 
-  public isBufferCached(mediaPath: string): boolean {
-    return this.decodedBuffers.has(mediaPath);
+  public isBufferCached(audioFile: string): boolean {
+    return this.decodedBuffers.has(audioFile);
   }
 
-  private async loadAudioBuffer(mediaPath: string): Promise<AudioBuffer> {
-    const cached = this.decodedBuffers.get(mediaPath);
+  private async loadAudioBuffer(audioFile: string): Promise<AudioBuffer> {
+    const cached = this.decodedBuffers.get(audioFile);
     if (cached) return cached;
 
-    const existingPromise = this.inflightLoads.get(mediaPath);
+    const existingPromise = this.inflightLoads.get(audioFile);
     if (existingPromise) return existingPromise;
 
     const ctx = this.ensureContext();
+    const base = import.meta.env.BASE_URL || './';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    const assetUrl = `${normalizedBase}${audioFile.replace(/^\/+/, '')}`;
+
     const promise = (async () => {
-      const response = await fetch(
-        `/api/myinstants/audio?path=${encodeURIComponent(mediaPath)}`,
-      );
+      const response = await fetch(assetUrl);
       if (!response.ok) {
         throw new Error(`Audio fetch failed (${response.status})`);
       }
       const arrayBuf = await response.arrayBuffer();
       const audioBuffer = await ctx.decodeAudioData(arrayBuf.slice(0));
-      this.decodedBuffers.set(mediaPath, audioBuffer);
+      this.decodedBuffers.set(audioFile, audioBuffer);
       return audioBuffer;
     })();
 
-    this.inflightLoads.set(mediaPath, promise);
+    this.inflightLoads.set(audioFile, promise);
     try {
       return await promise;
     } finally {
-      this.inflightLoads.delete(mediaPath);
+      this.inflightLoads.delete(audioFile);
     }
   }
 
   /**
-   * Plays a MyInstants MP3 clip routed through Web Audio API (for CRT Oscilloscope,
+   * Plays a bundled local MP3 clip routed through Web Audio API (for CRT Oscilloscope,
    * master volume, compressor, and instant Stop All). Falls back to built-in synth if
-   * the clip cannot be fetched.
+   * the audio file cannot be decoded.
    */
   public async playPad(
     padId: string,
-    mediaPath: string,
+    audioFile: string,
     options?: {
       singleMode?: boolean;
       loop?: boolean;
@@ -177,7 +179,7 @@ class StarWarsSoundEngine {
     }
 
     try {
-      const buffer = await this.loadAudioBuffer(mediaPath);
+      const buffer = await this.loadAudioBuffer(audioFile);
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }

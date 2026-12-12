@@ -27,8 +27,7 @@ export type PadIconId =
   | 'cantina-band'
   | 'family-guy-sw'
   | 'battle-droid'
-  | 'venator-cruiser'
-  | 'custom-sound';
+  | 'venator-cruiser';
 
 export interface SoundPadItem {
   id: string;
@@ -36,12 +35,11 @@ export interface SoundPadItem {
   subtitle: string;
   category: SoundCategory;
   color: PhosphorColor;
-  hotkey?: string;
+  hotkey: string;
   durationMs: number;
   icon: PadIconId;
-  mediaPath: string;
+  audioFile: string;
   fallbackSynthId?: BuiltInSoundId;
-  isCustom?: boolean;
 }
 
 export const CATEGORY_LABELS: Record<'all' | SoundCategory, string> = {
@@ -69,7 +67,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: '1',
     durationMs: 2200,
     icon: 'saber-ignite',
-    mediaPath: '/media/sounds/lightsaber_02.mp3',
+    audioFile: 'sounds/saber-ignite.mp3',
     fallbackSynthId: 'saber-ignite',
   },
   {
@@ -81,7 +79,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: '2',
     durationMs: 2400,
     icon: 'saber-swing',
-    mediaPath: '/media/sounds/lightsaber-hummm.mp3',
+    audioFile: 'sounds/saber-swing.mp3',
     fallbackSynthId: 'saber-swing',
   },
   {
@@ -93,7 +91,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: '3',
     durationMs: 1400,
     icon: 'saber-clash',
-    mediaPath: '/media/sounds/lightsaber-clash-04.mp3',
+    audioFile: 'sounds/saber-clash.mp3',
     fallbackSynthId: 'saber-clash',
   },
   {
@@ -105,7 +103,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: '4',
     durationMs: 1100,
     icon: 'saber-off',
-    mediaPath: '/media/sounds/lightsaber-off.mp3',
+    audioFile: 'sounds/saber-off.mp3',
     fallbackSynthId: 'saber-off',
   },
   {
@@ -117,7 +115,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: '5',
     durationMs: 3600,
     icon: 'vader-breath',
-    mediaPath: '/media/sounds/swvader02.mp3',
+    audioFile: 'sounds/vader-breath.mp3',
     fallbackSynthId: 'vader-breath',
   },
   {
@@ -129,7 +127,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: '6',
     durationMs: 2100,
     icon: 'chewbacca-roar',
-    mediaPath: '/media/sounds/chewy_roar.mp3',
+    audioFile: 'sounds/chewbacca-roar.mp3',
     fallbackSynthId: 'chewbacca-roar',
   },
   {
@@ -141,7 +139,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: '7',
     durationMs: 700,
     icon: 'blaster-pew',
-    mediaPath: '/media/sounds/star-wars-blaster-sound-0-5.mp3',
+    audioFile: 'sounds/blaster-pew.mp3',
     fallbackSynthId: 'blaster-pew',
   },
   {
@@ -153,7 +151,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: '8',
     durationMs: 1300,
     icon: 'turbolaser',
-    mediaPath: '/media/sounds/turbolaser.mp3',
+    audioFile: 'sounds/turbolaser.mp3',
     fallbackSynthId: 'turbolaser',
   },
   {
@@ -165,7 +163,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'Q',
     durationMs: 2400,
     icon: 'xwing-flyby',
-    mediaPath: '/media/sounds/xwing.mp3',
+    audioFile: 'sounds/xwing-flyby.mp3',
     fallbackSynthId: 'xwing-flyby',
   },
   {
@@ -177,7 +175,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'W',
     durationMs: 2300,
     icon: 'tie-fighter',
-    mediaPath: '/media/sounds/tie-fighter.mp3',
+    audioFile: 'sounds/tie-fighter.mp3',
     fallbackSynthId: 'tie-fighter',
   },
   {
@@ -189,7 +187,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'E',
     durationMs: 2600,
     icon: 'hyperdrive-jump',
-    mediaPath: '/media/sounds/millennium-falcon-hyperdrive-effect-1.mp3',
+    audioFile: 'sounds/hyperdrive-jump.mp3',
     fallbackSynthId: 'hyperdrive-jump',
   },
   {
@@ -201,7 +199,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'R',
     durationMs: 2300,
     icon: 'hyperdrive-fail',
-    mediaPath: '/media/sounds/hyperdrive-trouble.mp3',
+    audioFile: 'sounds/hyperdrive-fail.mp3',
     fallbackSynthId: 'hyperdrive-fail',
   },
   {
@@ -213,7 +211,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'A',
     durationMs: 1800,
     icon: 'r2d2-happy',
-    mediaPath: '/media/sounds/r2d2-classic-sound.mp3',
+    audioFile: 'sounds/r2d2-happy.mp3',
     fallbackSynthId: 'r2d2-happy',
   },
   {
@@ -225,7 +223,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'S',
     durationMs: 1900,
     icon: 'r2d2-scream',
-    mediaPath: '/media/sounds/r2d2_scream_converted.mp3',
+    audioFile: 'sounds/r2d2-scream.mp3',
     fallbackSynthId: 'r2d2-scream',
   },
   {
@@ -237,7 +235,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'D',
     durationMs: 1900,
     icon: 'c3po-chatter',
-    mediaPath: '/media/sounds/r2d2-c3po.mp3',
+    audioFile: 'sounds/c3po-chatter.mp3',
     fallbackSynthId: 'c3po-chatter',
   },
   {
@@ -249,7 +247,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'F',
     durationMs: 2800,
     icon: 'thermal-detonator',
-    mediaPath: '/media/sounds/star-wars-seismic-charge.mp3',
+    audioFile: 'sounds/thermal-detonator.mp3',
     fallbackSynthId: 'thermal-detonator',
   },
   {
@@ -261,7 +259,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'Z',
     durationMs: 3200,
     icon: 'imperial-siren',
-    mediaPath: '/media/sounds/imperial-alert.mp3',
+    audioFile: 'sounds/star-wars-siren.mp3',
   },
   {
     id: 'imperial-march',
@@ -272,7 +270,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'X',
     durationMs: 9000,
     icon: 'imperial-march',
-    mediaPath: '/media/sounds/imperial_march.mp3',
+    audioFile: 'sounds/imperial-march.mp3',
   },
   {
     id: 'cantina-band',
@@ -283,7 +281,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'C',
     durationMs: 10000,
     icon: 'cantina-band',
-    mediaPath: '/media/sounds/cantina-band.mp3',
+    audioFile: 'sounds/cantina-band.mp3',
   },
   {
     id: 'family-guy-sw',
@@ -294,7 +292,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'V',
     durationMs: 4500,
     icon: 'family-guy-sw',
-    mediaPath: '/media/sounds/petergriffinstarwars.mp3',
+    audioFile: 'sounds/family-guy-sw.mp3',
   },
   {
     id: 'laser-cannon',
@@ -305,7 +303,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'B',
     durationMs: 1600,
     icon: 'turbolaser',
-    mediaPath: '/media/sounds/star-wars-blaster-soundboard-realm-of-darkness.mp3',
+    audioFile: 'sounds/laser-cannon.mp3',
     fallbackSynthId: 'turbolaser',
   },
   {
@@ -317,7 +315,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'N',
     durationMs: 3500,
     icon: 'thermal-detonator',
-    mediaPath: '/media/sounds/star-wars-seismic-charge-sound-effect-1.mp3',
+    audioFile: 'sounds/seismic-charge-fx.mp3',
     fallbackSynthId: 'thermal-detonator',
   },
   {
@@ -329,7 +327,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'T',
     durationMs: 1400,
     icon: 'battle-droid',
-    mediaPath: '/media/sounds/star-wars-b1-battle-droid_kampfdroide-roger-roger-sound.mp3',
+    audioFile: 'sounds/roger-roger.mp3',
     fallbackSynthId: 'c3po-chatter',
   },
   {
@@ -341,7 +339,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'Y',
     durationMs: 800,
     icon: 'blaster-pew',
-    mediaPath: '/media/sounds/star-wars-blaster-sound-1.mp3',
+    audioFile: 'sounds/blaster-2.mp3',
     fallbackSynthId: 'blaster-pew',
   },
   {
@@ -353,7 +351,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'U',
     durationMs: 4200,
     icon: 'venator-cruiser',
-    mediaPath: '/media/sounds/venator-class.mp3',
+    audioFile: 'sounds/venator-class.mp3',
     fallbackSynthId: 'xwing-flyby',
   },
   {
@@ -365,7 +363,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'G',
     durationMs: 1400,
     icon: 'r2d2-happy',
-    mediaPath: '/media/sounds/lego-star-wars-r2-d2-activate-sound.mp3',
+    audioFile: 'sounds/lego-r2d2.mp3',
     fallbackSynthId: 'r2d2-happy',
   },
   {
@@ -377,7 +375,7 @@ export const SOUND_PADS: SoundPadItem[] = [
     hotkey: 'H',
     durationMs: 2200,
     icon: 'chewbacca-roar',
-    mediaPath: '/media/sounds/roar-chewie.mp3',
+    audioFile: 'sounds/chewie-roar-2.mp3',
     fallbackSynthId: 'chewbacca-roar',
   },
 ];
