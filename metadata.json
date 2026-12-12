@@ -1,0 +1,6 @@
+{
+  "name": "Galactic Soundboard",
+  "description": "A kid-friendly retro sci-fi Star Wars sound effects console featuring lightsabers, Darth Vader breathing, blasters, X-Wing and TIE Fighter flybys, R2-D2, C-3PO, and Chewbacca roars.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
